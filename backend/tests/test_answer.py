@@ -24,15 +24,18 @@ def test_cited_indices_valid_unique_in_order():
 
 
 class FakeClient:
-    def __init__(self, text=None, error=None):
-        self.text, self.error = text, error
+    def __init__(self, text=None, error=None, stop_reason="end_turn"):
+        self.text, self.error, self.stop_reason = text, error, stop_reason
         self.messages = SimpleNamespace(create=self._create)
 
     def _create(self, **kwargs):
         self.kwargs = kwargs
         if self.error:
             raise self.error
-        return SimpleNamespace(content=[SimpleNamespace(type="text", text=self.text)])
+        content = [SimpleNamespace(type="thinking", thinking="")]
+        if self.text is not None:
+            content.append(SimpleNamespace(type="text", text=self.text))
+        return SimpleNamespace(content=content, stop_reason=self.stop_reason)
 
 
 def test_generate_answer_returns_text_and_sends_prompt():
@@ -51,3 +54,18 @@ def test_missing_api_key_is_unavailable(monkeypatch):
     monkeypatch.setattr("app.search.answer.config.ANTHROPIC_API_KEY", "")
     with pytest.raises(AnswerUnavailable):
         generate_answer("q", CHUNKS)
+
+
+def test_leaves_room_for_thinking_before_the_answer():
+    client = FakeClient(text="30 days [1].")
+    generate_answer("How long?", CHUNKS, client=client)
+    assert client.kwargs["max_tokens"] >= 8000
+
+
+@pytest.mark.parametrize(
+    "text, stop_reason",
+    [("Refunds are allowed within", "max_tokens"), (None, "max_tokens"), ("Sorry", "refusal"), (None, "end_turn"), ("  ", "end_turn")],
+)
+def test_a_cut_off_refused_or_empty_reply_is_not_shown_as_an_answer(text, stop_reason):
+    with pytest.raises(AnswerUnavailable):
+        generate_answer("How long?", CHUNKS, client=FakeClient(text=text, stop_reason=stop_reason))

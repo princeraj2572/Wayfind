@@ -78,7 +78,7 @@ def test_an_answer_without_citations_is_logged_as_generated_but_uncited(client, 
     monkeypatch.setattr("app.search.routes.generate_answer", lambda q, chunks: "I could not find that.")
     sid = client.post("/spaces", json={"name": "S"}).json()["id"]
     _doc(client, sid, "Notes", "# A\nrefund alpha")
-    client.post("/ask", json={"question": "tax rules", "space_ids": [sid]})
+    client.post("/ask", json={"question": "refund tax", "space_ids": [sid]})
     row = _last_query(conn)
     assert row["result_count"] == 1
     assert row["answer_generated"] is True and row["cited_document_ids"] == []
@@ -105,3 +105,16 @@ def test_an_empty_generated_answer_is_logged_as_generated_but_uncited(client, co
     client.post("/ask", json={"question": "refund", "space_ids": [sid]})
     row = _last_query(conn)
     assert row["answer_generated"] is True and row["cited_document_ids"] == []
+
+
+def test_an_unrelated_question_never_reaches_the_answer_service(client, conn, monkeypatch):
+    def fail(question, chunks):
+        raise AssertionError("the answer service must not be called")
+
+    monkeypatch.setattr("app.search.routes.generate_answer", fail)
+    sid = client.post("/spaces", json={"name": "S"}).json()["id"]
+    _doc(client, sid, "Notes", "# A\nrefund alpha")
+    r = client.post("/ask", json={"question": "tax rules", "space_ids": [sid]})
+    assert r.json() == {"answer": None, "answer_error": "no matching documents found", "sources": []}
+    assert _last_query(conn)["result_count"] == 0
+    assert client.get(f"/spaces/{sid}/analytics").json()["gaps"] == [{"text": "tax rules", "count": 1}]
