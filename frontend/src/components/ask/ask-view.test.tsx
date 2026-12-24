@@ -10,9 +10,10 @@ import { AskView } from "./ask-view";
 setupMockServer();
 
 const SPACES = [makeSpace(), makeSpace({ id: 2, name: "Engineering", role: "viewer" })];
+const TODAY = new Date().toISOString();
 const SOURCES = [
-  { n: 1, chunk_id: 11, document_id: 5, title: "Refund Policy", text: "# Refund Policy\nRefunds within 30 days." },
-  { n: 2, chunk_id: 12, document_id: 6, title: "Enterprise SLA", text: "Enterprise customers get 60 days." },
+  { n: 1, chunk_id: 11, document_id: 5, title: "Refund Policy", text: "# Refund Policy\nRefunds within 30 days.", updated_at: TODAY },
+  { n: 2, chunk_id: 12, document_id: 6, title: "Enterprise SLA", text: "Enterprise customers get 60 days.", updated_at: TODAY },
 ];
 
 function mockSpaces(spaces = SPACES) {
@@ -22,7 +23,8 @@ function mockSpaces(spaces = SPACES) {
 const line = (type: string, data: object) => JSON.stringify({ type, ...data }) + "\n";
 
 /** A finished streamed answer, as the API sends it. */
-function reply(data: AskResponse) {
+function reply(answer: Omit<AskResponse, "conflicts"> & { conflicts?: number[] }) {
+  const data = { conflicts: [], ...answer };
   return new HttpResponse(
     line("sources", { sources: data.sources }) + (data.answer ? line("text", { text: data.answer }) : "") + line("done", data),
   );
@@ -220,7 +222,7 @@ test("the answer appears while it is still being written", async () => {
   expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
   const rest = line("text", { text: "]." });
   api.send(rest.slice(0, 9)); // a line can arrive in two parts
-  api.send(rest.slice(9) + line("done", { answer: "Within 30 days [1].", answer_error: null, sources: SOURCES }));
+  api.send(rest.slice(9) + line("done", { answer: "Within 30 days [1].", answer_error: null, sources: SOURCES, conflicts: [] }));
   api.close();
   expect(await screen.findByRole("button", { name: "Show source 1" })).toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole("region", { name: "Answer" })).not.toHaveAttribute("aria-busy", "true"));
@@ -234,7 +236,7 @@ test("text from an answer that failed part way is removed", async () => {
   await ask("q");
   api.send(line("sources", { sources: SOURCES }) + line("text", { text: "Refunds are" }));
   expect(await screen.findByText("Refunds are")).toBeInTheDocument();
-  api.send(line("done", { answer: null, answer_error: "no complete answer: max_tokens", sources: SOURCES }));
+  api.send(line("done", { answer: null, answer_error: "no complete answer: max_tokens", sources: SOURCES, conflicts: [] }));
   api.close();
   expect(await screen.findByText(/answer service is unavailable/i)).toBeInTheDocument();
   expect(screen.queryByText("Refunds are")).not.toBeInTheDocument();
@@ -250,4 +252,32 @@ test("a connection lost part way is reported", async () => {
   expect(await screen.findByText("Refunds are")).toBeInTheDocument();
   api.close();
   expect(await screen.findByRole("alert")).toHaveTextContent("The answer was interrupted. Try again.");
+});
+
+test("warns when sources disagree and when a cited source is old", async () => {
+  mockSpaces();
+  const sources = [{ ...SOURCES[0], updated_at: "2020-01-02T00:00:00Z" }, SOURCES[1]];
+  server.use(
+    http.post("*/api/ask/stream", () => reply({ answer: "30 [1] or 60 [2].", answer_error: null, sources, conflicts: [1, 2] })),
+  );
+  renderWithClient(<AskView initialSpaceId={null} />);
+  await ask("q");
+  expect(await screen.findByText(/Sources 1 and 2 disagree. Source 2 was updated most recently/)).toBeInTheDocument();
+  expect(screen.getByText(/Source 1 was last updated over a year ago/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Refund Policy.*Updated \d+ years ago/ })).toBeInTheDocument();
+});
+
+test("the conflict line is never shown while the answer is written", async () => {
+  mockSpaces();
+  const api = openReply();
+  server.use(http.post("*/api/ask/stream", () => api.response));
+  renderWithClient(<AskView initialSpaceId={null} />);
+  await ask("q");
+  for (const text of ["They differ.\n\n[confl", "ict: 1, 2", "]\n"]) {
+    api.send(line("sources", { sources: SOURCES }) + line("text", { text }));
+    expect(await screen.findByText("They differ.")).toBeInTheDocument();
+    expect(screen.queryByText(/confl/)).not.toBeInTheDocument();
+  }
+  api.close();
+  await screen.findByRole("alert");
 });

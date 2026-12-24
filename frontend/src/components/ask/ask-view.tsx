@@ -42,7 +42,7 @@ export function AskView({ initialSpaceId }: { initialSpaceId: number | null }) {
         spaceId,
         previous,
         onProgress: (sources, answer) =>
-          update(id, { status: "writing", data: { answer, answer_error: null, sources } }),
+          update(id, { status: "writing", data: { answer, answer_error: null, sources, conflicts: [] } }),
       });
       update(id, { status: "done", data });
     } catch (err) {

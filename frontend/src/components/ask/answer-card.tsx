@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { splitCitations } from "@/lib/cite";
+import { sourceWarnings } from "@/lib/source-warnings";
 import { NO_MATCH_ERROR, type AskResponse } from "@/lib/types";
 import { SourceCard } from "./source-card";
 
@@ -18,10 +19,10 @@ export interface Entry {
   state: EntryState;
 }
 
-/** While the answer is being written, hide a citation that has only half arrived, such as "[1". */
+/** While the answer is being written, hide a half-arrived citation such as "[1" and the "[conflict: 1, 2]" line. */
 function shownText(state: { status: "writing" | "done"; data: AskResponse }): string {
   const text = state.data.answer ?? "";
-  return state.status === "writing" ? text.replace(/\s*\[\d*$/, "") : text;
+  return state.status === "writing" ? text.replace(/\s*\[(?:[^\]]*|conflict:[^\]]*\]\s*)$/i, "") : text;
 }
 
 export function AnswerCard({ entry }: { entry: Entry }) {
@@ -88,6 +89,14 @@ export function AnswerCard({ entry }: { entry: Entry }) {
               The answer service is unavailable right now. Showing the best matching sources instead.
             </p>
           )}
+
+          {state.status === "done" && state.data.answer
+            ? sourceWarnings(state.data).map((warning) => (
+                <p key={warning} className="rounded-2xl bg-amber-tint px-4 py-3 text-sm text-amber-ink">
+                  {warning}
+                </p>
+              ))
+            : null}
 
           {state.data.sources.length > 0 ? (
             <div>

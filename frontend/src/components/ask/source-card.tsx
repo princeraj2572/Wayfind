@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { cn } from "@/lib/cn";
+import { isOld } from "@/lib/source-warnings";
 import { snippet } from "@/lib/text";
+import { timeAgo } from "@/lib/time";
 import type { AskSource } from "@/lib/types";
 
 export function SourceCard({ source, id, highlighted }: { source: AskSource; id: string; highlighted: boolean }) {
@@ -19,6 +21,9 @@ export function SourceCard({ source, id, highlighted }: { source: AskSource; id:
         <span className="truncate">{source.title}</span>
       </div>
       <p className="mt-1 line-clamp-2 text-xs text-mute">{snippet(source.text)}</p>
+      <p className={cn("mt-1 text-[11px]", isOld(source.updated_at) ? "font-semibold text-amber-ink" : "text-mute")}>
+        Updated {timeAgo(source.updated_at)}
+      </p>
     </Link>
   );
 }

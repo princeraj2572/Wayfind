@@ -8,8 +8,8 @@ import pytest
 from app.search.answer import AnswerUnavailable, build_prompt, cited_indices, generate_answer, stream_answer
 
 CHUNKS = [
-    {"id": 10, "title": "Refunds", "text": "Refund within 30 days."},
-    {"id": 11, "title": "SLA", "text": "99.9 percent uptime."},
+    {"id": 10, "title": "Refunds", "text": "Refund within 30 days.", "updated_at": "2026-01-05"},
+    {"id": 11, "title": "SLA", "text": "99.9 percent uptime.", "updated_at": "2026-01-05"},
 ]
 
 

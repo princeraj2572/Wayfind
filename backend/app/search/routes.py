@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 from app.auth import members
 from app.auth.deps import current_user
 from app.db import connect, get_conn
-from app.search.answer import AnswerUnavailable, cited_indices, generate_answer, stream_answer, with_previous
+from app.search.answer import AnswerUnavailable, cited_indices, generate_answer, split_conflicts, stream_answer, with_previous
 from app.search.service import search
 
 router = APIRouter()
@@ -41,7 +41,14 @@ def _start(body: AskIn, user, conn):
     # the new question goes first: the search models only read the start of a long text
     hits = search(conn, " ".join([body.question, *body.previous_questions]), space_ids, mode="hybrid", top_k=5)
     sources = [
-        {"n": i, "chunk_id": h["id"], "document_id": h["document_id"], "title": h["title"], "text": h["text"]}
+        {
+            "n": i,
+            "chunk_id": h["id"],
+            "document_id": h["document_id"],
+            "title": h["title"],
+            "text": h["text"],
+            "updated_at": h["updated_at"].isoformat(),
+        }
         for i, h in enumerate(hits, start=1)
     ]
     query_id = conn.execute(
@@ -52,6 +59,9 @@ def _start(body: AskIn, user, conn):
 
 
 def _finish(conn, query_id, sources, answer, error):
+    conflicts = []
+    if answer is not None:
+        answer, conflicts = split_conflicts(answer, len(sources))
     cited_numbers = cited_indices(answer or "", len(sources))
     cited = [sources[k - 1]["chunk_id"] for k in cited_numbers]
     cited_documents = sorted({sources[k - 1]["document_id"] for k in cited_numbers})
@@ -59,7 +69,7 @@ def _finish(conn, query_id, sources, answer, error):
         "UPDATE queries SET cited_chunk_ids = %s, cited_document_ids = %s, answer_generated = %s WHERE id = %s",
         (cited, cited_documents, answer is not None, query_id),
     )
-    return {"answer": answer, "answer_error": error, "sources": sources}
+    return {"answer": answer, "answer_error": error, "sources": sources, "conflicts": conflicts}
 
 
 @router.post("/ask")
