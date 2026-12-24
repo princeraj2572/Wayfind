@@ -32,12 +32,15 @@ export interface AskSource {
   document_id: number;
   title: string;
   text: string;
+  updated_at: string;
 }
 
 export interface AskResponse {
   answer: string | null;
   answer_error: string | null;
   sources: AskSource[];
+  /** Numbers of the sources that contradict each other; empty when they agree. */
+  conflicts: number[];
 }
 
 export const NO_MATCH_ERROR = "no matching documents found";

@@ -20,7 +20,7 @@ def keyword_search(conn, question, space_ids, limit=20):
                       round(sum(ln(1 + (SELECT chunks FROM total) / chunks_with_word))::numeric, 6) AS score
                FROM matches GROUP BY id ORDER BY score DESC, id LIMIT %(limit)s
            )
-           SELECT c.id, c.document_id, d.title, c.text,
+           SELECT c.id, c.document_id, d.title, d.updated_at, c.text,
                   s.words_found = (SELECT count(*) FROM words) AS has_every_word
            FROM scores s JOIN chunks c USING (id) JOIN documents d ON d.id = c.document_id
            ORDER BY s.score DESC, c.id""",

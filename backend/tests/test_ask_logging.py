@@ -115,6 +115,6 @@ def test_an_unrelated_question_never_reaches_the_answer_service(client, conn, mo
     sid = client.post("/spaces", json={"name": "S"}).json()["id"]
     _doc(client, sid, "Notes", "# A\nrefund alpha")
     r = client.post("/ask", json={"question": "tax rules", "space_ids": [sid]})
-    assert r.json() == {"answer": None, "answer_error": "no matching documents found", "sources": []}
+    assert r.json() == {"answer": None, "answer_error": "no matching documents found", "sources": [], "conflicts": []}
     assert _last_query(conn)["result_count"] == 0
     assert client.get(f"/spaces/{sid}/analytics").json()["gaps"] == [{"text": "tax rules", "count": 1}]

@@ -2,7 +2,8 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, jsonBody } from "./api";
-import type { AskResponse, Doc, IndexStatus, Me, Member, Period, Role, Space, SpaceAnalytics } from "./types";
+import { streamAsk } from "./ask";
+import type { AskSource, Doc, IndexStatus, Me, Member, Period, Role, Space, SpaceAnalytics } from "./types";
 
 export const qk = {
   me: ["me"] as const,
@@ -67,13 +68,20 @@ export function useCreateSpace() {
   });
 }
 
+interface AskInput {
+  question: string;
+  spaceId: number | null;
+  previous: string[];
+  onProgress: (sources: AskSource[], text: string) => void;
+}
+
 export function useAsk() {
   return useMutation({
-    mutationFn: ({ question, spaceId, previous }: { question: string; spaceId: number | null; previous: string[] }) =>
-      apiFetch<AskResponse>("/ask", {
-        method: "POST",
-        body: jsonBody({ question, previous_questions: previous, space_ids: spaceId === null ? undefined : [spaceId] }),
-      }),
+    mutationFn: ({ question, spaceId, previous, onProgress }: AskInput) =>
+      streamAsk(
+        { question, previous_questions: previous, space_ids: spaceId === null ? undefined : [spaceId] },
+        onProgress,
+      ),
   });
 }
 

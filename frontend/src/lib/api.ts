@@ -38,7 +38,8 @@ export const errorMessage = (err: unknown, fallback: string): string => (err ins
 
 export const jsonBody = (value: unknown) => JSON.stringify(value);
 
-export async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> {
+/** The raw response, once it is known to be a success; errors become an ApiError. */
+export async function apiResponse(path: string, init: ApiInit = {}): Promise<Response> {
   const { redirectOn401 = true, headers, body, ...rest } = init;
   const merged = new Headers(headers);
   if (typeof body === "string" && !merged.has("content-type")) merged.set("content-type", "application/json");
@@ -60,6 +61,11 @@ export async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> 
     }
     throw new ApiError(res.status, errorText(detail, `Request failed (${res.status})`));
   }
+  return res;
+}
+
+export async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> {
+  const res = await apiResponse(path, init);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }

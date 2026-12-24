@@ -18,6 +18,8 @@ Status: the backend API and the web app (sign in, spaces, ask, documents, the ma
 - Background chunking and embedding on every save
 - `POST /ask`: hybrid search over only the spaces the caller belongs to, answer with `[n]` citations
 - Follow-up questions such as "and in London?": the last two questions of the chat are searched along with the new one
+- Answers appear in the web app while they are being written
+- Warnings when sources disagree, or when a cited source was last updated over a year ago
 - If the Claude API is unavailable, `/ask` still returns the ranked source chunks
 
 ## Requirements
@@ -95,6 +97,7 @@ In production the app must be served over HTTPS, because the session cookie is `
 | `GET /spaces/{id}/documents`, `GET /documents/{id}` | viewer and up |
 | `POST /spaces/{id}/documents`, `POST /spaces/{id}/documents/upload`, `PUT` and `DELETE /documents/{id}` | editor and up (`PUT` accepts an optional `base_updated_at`; a stale one gets 409, omit it to overwrite) |
 | `POST /ask` | logged in; searches only your spaces |
+| `POST /ask/stream` | same as `/ask`, sent as one JSON object per line: `sources`, then `text` pieces, then `done` with the full `/ask` response |
 | `GET /health` | public |
 
 A space you are not a member of always looks like a space that does not exist (404).
@@ -152,6 +155,7 @@ alone and for 1.00 with the earlier question added. These pairs are invented too
 - A failed background reindex is reported as `index_status: failed` (details are only logged); saving the document body again retries it
 - Unsaved-change warnings cover closing the tab and following in-app links; browser back/forward buttons are not guarded
 - The evaluation documents and questions are invented and few, and answers written by Claude are not evaluated
+- Claude decides whether sources disagree, and how often it is right has not been measured
 - Unrelated questions are refused less often when they follow a covered one (4 of 24 in the evaluation, against 13 of 24 when asked first)
 - Questions close to a document's topic but not answered by it often pass the refusal cut-off; Claude is told to say it could not find the answer
 - Analytics only cover questions asked after analytics were added; the question log has no retention limit yet, and "unanswered" detection is only complete when Claude answers are configured

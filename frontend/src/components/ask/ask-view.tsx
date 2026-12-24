@@ -19,9 +19,11 @@ export function AskView({ initialSpaceId }: { initialSpaceId: number | null }) {
 
   const noSpaces = spaces.isSuccess && spaces.data.length === 0;
 
+  // Not on every piece of text: that would pull a reader who scrolled up back down.
+  const progress = entries.map((e) => e.state.status).join();
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [entries]);
+  }, [progress]);
 
   function update(id: number, state: EntryState) {
     setEntries((all) => all.map((e) => (e.id === id ? { ...e, state } : e)));
@@ -35,7 +37,13 @@ export function AskView({ initialSpaceId }: { initialSpaceId: number | null }) {
     setEntries((all) => [...all, { id, question: text, state: { status: "loading" } }]);
     setQuestion("");
     try {
-      const data = await ask.mutateAsync({ question: text, spaceId, previous });
+      const data = await ask.mutateAsync({
+        question: text,
+        spaceId,
+        previous,
+        onProgress: (sources, answer) =>
+          update(id, { status: "writing", data: { answer, answer_error: null, sources, conflicts: [] } }),
+      });
       update(id, { status: "done", data });
     } catch (err) {
       update(id, { status: "error", message: errorMessage(err, "Something went wrong. Try again.") });
