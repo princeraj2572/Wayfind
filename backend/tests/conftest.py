@@ -29,6 +29,7 @@ def fake_embeddings(monkeypatch):
     """Replace the real model everywhere it is imported by name."""
     for target in ("app.ingest.pipeline.embed_texts", "app.search.service.embed_texts"):
         monkeypatch.setattr(target, fake_embed)
+    monkeypatch.setattr("app.search.service.rerank", lambda question, passages: passages)
 
 
 @pytest.fixture

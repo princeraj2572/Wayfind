@@ -60,14 +60,14 @@ def test_analytics_reflect_real_questions(world, monkeypatch):
     alice.post("/ask", json={"question": "Refund days?", "space_ids": [sid]})
     bob.post("/ask", json={"question": "  refund   DAYS? ", "space_ids": [sid]})
     monkeypatch.setattr("app.search.routes.generate_answer", lambda q, chunks: "I could not find that.")
-    alice.post("/ask", json={"question": "tax rules", "space_ids": [sid]})
+    alice.post("/ask", json={"question": "refund days tax", "space_ids": [sid]})
 
     body = alice.get(f"/spaces/{sid}/analytics").json()
     assert body["totals"] == {
         "questions": 3, "answered": 2, "unanswered": 1, "unique_askers": 2, "with_generated_answer": 3,
     }
     assert body["top_questions"][0] == {"text": "refund days?", "count": 2}
-    assert body["gaps"] == [{"text": "tax rules", "count": 1}]
+    assert body["gaps"] == [{"text": "refund days tax", "count": 1}]
     assert body["top_documents"] == [{"document_id": doc, "title": "Refunds", "citations": 2}]
     assert sum(d["questions"] for d in body["daily"]) == 3
     text = repr(body)
