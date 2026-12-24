@@ -108,8 +108,8 @@ test("sends no space filter for All spaces and one id when a space is chosen", a
   await userEvent.selectOptions(screen.getByLabelText("Search in"), "2");
   await ask("second");
   await waitFor(() => expect(bodies).toHaveLength(2));
-  expect(bodies[0]).toEqual({ question: "first" });
-  expect(bodies[1]).toEqual({ question: "second", space_ids: [2] });
+  expect(bodies[0]).toEqual({ question: "first", previous_questions: [] });
+  expect(bodies[1]).toEqual({ question: "second", previous_questions: ["first"], space_ids: [2] });
 });
 
 test("the space from the URL is preselected", async () => {
@@ -165,4 +165,21 @@ test("the question box is capped at 2000 characters", async () => {
   mockSpaces();
   renderWithClient(<AskView initialSpaceId={null} />);
   expect(await screen.findByLabelText("Your question")).toHaveAttribute("maxlength", "2000");
+});
+
+test("sends the last two questions, newest first, so follow-ups make sense", async () => {
+  mockSpaces();
+  const sent: unknown[] = [];
+  server.use(
+    http.post("*/api/ask", async ({ request }) => {
+      sent.push(((await request.json()) as { previous_questions: unknown }).previous_questions);
+      return HttpResponse.json({ answer: `Reply ${sent.length}`, answer_error: null, sources: [] });
+    }),
+  );
+  renderWithClient(<AskView initialSpaceId={null} />);
+  for (const [i, text] of ["one", "two", "three", "four"].entries()) {
+    await ask(text);
+    await screen.findByText(`Reply ${i + 1}`);
+  }
+  expect(sent).toEqual([[], ["one"], ["two", "one"], ["three", "two"]]);
 });

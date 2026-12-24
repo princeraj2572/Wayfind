@@ -17,6 +17,7 @@ Status: the backend API and the web app (sign in, spaces, ask, documents, the ma
 - Documents in markdown, plus upload of `.md`, `.txt`, `.pdf` and `.docx`
 - Background chunking and embedding on every save
 - `POST /ask`: hybrid search over only the spaces the caller belongs to, answer with `[n]` citations
+- Follow-up questions such as "and in London?": the last two questions of the chat are searched along with the new one
 - If the Claude API is unavailable, `/ask` still returns the ranked source chunks
 
 ## Requirements
@@ -139,6 +140,10 @@ questions of the public SciFact benchmark (5,183 abstracts, script not included)
 | Right document in the top 5 | 0.73 | 0.81 |
 | Median search time on a laptop CPU | 133 ms | 421 ms |
 
+Searching with the earlier question matters for follow-ups. Over 40 second questions (28 follow-ups,
+12 changes of topic), the right passage was in the top 5 for 0.80 of them using the new question
+alone and for 1.00 with the earlier question added. These pairs are invented too.
+
 ## Known limitations
 
 - No password reset, email verification, login rate limiting or token revocation before expiry
@@ -147,5 +152,6 @@ questions of the public SciFact benchmark (5,183 abstracts, script not included)
 - A failed background reindex is reported as `index_status: failed` (details are only logged); saving the document body again retries it
 - Unsaved-change warnings cover closing the tab and following in-app links; browser back/forward buttons are not guarded
 - The evaluation documents and questions are invented and few, and answers written by Claude are not evaluated
+- Unrelated questions are refused less often when they follow a covered one (4 of 24 in the evaluation, against 13 of 24 when asked first)
 - Questions close to a document's topic but not answered by it often pass the refusal cut-off; Claude is told to say it could not find the answer
 - Analytics only cover questions asked after analytics were added; the question log has no retention limit yet, and "unanswered" detection is only complete when Claude answers are configured

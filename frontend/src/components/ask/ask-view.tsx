@@ -31,10 +31,11 @@ export function AskView({ initialSpaceId }: { initialSpaceId: number | null }) {
     const text = question.trim();
     if (!text || ask.isPending || noSpaces) return;
     const id = nextId.current++;
+    const previous = entries.slice(-2).map((e) => e.question).reverse(); // newest first
     setEntries((all) => [...all, { id, question: text, state: { status: "loading" } }]);
     setQuestion("");
     try {
-      const data = await ask.mutateAsync({ question: text, spaceId });
+      const data = await ask.mutateAsync({ question: text, spaceId, previous });
       update(id, { status: "done", data });
     } catch (err) {
       update(id, { status: "error", message: errorMessage(err, "Something went wrong. Try again.") });

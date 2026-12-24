@@ -50,6 +50,11 @@ def main():
             print(f"{mode:<10}" + "".join(f"{r:>10.2f}" for r in row))
         print(f"covered questions kept:      {answered_share(conn, covered, [space_id]):.2f}")
         print(f"uncovered questions refused: {1 - answered_share(conn, uncovered, [space_id]):.2f}")
+    follow_ups = json.loads((HERE / "followups.json").read_text(encoding="utf-8"))
+    joined = [{**q, "question": f"{q['question']} {q['previous']}"} for q in follow_ups]
+    print(f"\n{len(follow_ups)} second questions (follow-ups and changes of topic), recall@5")
+    print(f"question alone:            {recall_at_k(conn, follow_ups, [space_id], 'hybrid', 5):.2f}")
+    print(f"with the earlier question: {recall_at_k(conn, joined, [space_id], 'hybrid', 5):.2f}")
     conn.close()
 
 

@@ -69,10 +69,10 @@ export function useCreateSpace() {
 
 export function useAsk() {
   return useMutation({
-    mutationFn: ({ question, spaceId }: { question: string; spaceId: number | null }) =>
+    mutationFn: ({ question, spaceId, previous }: { question: string; spaceId: number | null; previous: string[] }) =>
       apiFetch<AskResponse>("/ask", {
         method: "POST",
-        body: jsonBody({ question, space_ids: spaceId === null ? undefined : [spaceId] }),
+        body: jsonBody({ question, previous_questions: previous, space_ids: spaceId === null ? undefined : [spaceId] }),
       }),
   });
 }

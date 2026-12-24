@@ -37,6 +37,7 @@ def test_every_evaluation_question_matches_its_document():
     corpus = {p.stem: p.read_text(encoding="utf-8") for p in (HERE / "corpus").glob("*.md")}
     questions = json.loads((HERE / "questions.json").read_text(encoding="utf-8"))
     assert {q["split"] for q in questions} == {"dev", "test"}
-    for q in questions:
+    follow_ups = json.loads((HERE / "followups.json").read_text(encoding="utf-8"))
+    for q in questions + follow_ups:
         if q["doc"]:
             assert q["evidence"] in corpus[q["doc"]], q["question"]
