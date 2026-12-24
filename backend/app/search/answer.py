@@ -39,10 +39,14 @@ def generate_answer(question: str, chunks: list[dict], client=None) -> str:
     try:
         resp = client.messages.create(
             model=config.ANSWER_MODEL,
-            max_tokens=800,
+            max_tokens=16000,  # covers the model's thinking as well as the answer
+            output_config={"effort": "low"},
             system=SYSTEM,
             messages=[{"role": "user", "content": build_prompt(question, chunks)}],
         )
     except anthropic.APIError as e:
         raise AnswerUnavailable(f"answer service error: {e.__class__.__name__}")
-    return "".join(b.text for b in resp.content if b.type == "text")
+    answer = "".join(b.text for b in resp.content if b.type == "text")
+    if resp.stop_reason != "end_turn" or not answer.strip():
+        raise AnswerUnavailable(f"no complete answer: {resp.stop_reason}")
+    return answer

@@ -6,7 +6,7 @@ sentence-transformers
 pypdf
 python-docx
 python-multipart
-anthropic
+anthropic>=2.25
 pytest
 httpx
 PyJWT
