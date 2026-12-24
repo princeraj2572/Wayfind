@@ -22,6 +22,16 @@ def build_prompt(question: str, chunks: list[dict]) -> str:
     return f"Sources:\n\n{sources}\n\nQuestion: {question}"
 
 
+def with_previous(question: str, previous: list[str]) -> str:
+    if not previous:
+        return question
+    earlier = "\n".join(f"- {q}" for q in previous)
+    return (
+        f"{question}\n\nEarlier questions in this conversation, newest first. "
+        f"Use them only to understand what the question refers to:\n{earlier}"
+    )
+
+
 def cited_indices(answer: str, n: int) -> list[int]:
     seen: list[int] = []
     for m in re.finditer(r"\[(\d+)\]", answer):
