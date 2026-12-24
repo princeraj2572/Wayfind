@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { makeSpace } from "@/test/fixtures";
 import { renderWithClient } from "@/test/render";
+import type { AskResponse } from "@/lib/types";
 import { server, setupMockServer } from "@/test/server";
 import { AskView } from "./ask-view";
 
@@ -18,6 +19,27 @@ function mockSpaces(spaces = SPACES) {
   server.use(http.get("*/api/spaces", () => HttpResponse.json(spaces)));
 }
 
+const line = (type: string, data: object) => JSON.stringify({ type, ...data }) + "\n";
+
+/** A finished streamed answer, as the API sends it. */
+function reply(data: AskResponse) {
+  return new HttpResponse(
+    line("sources", { sources: data.sources }) + (data.answer ? line("text", { text: data.answer }) : "") + line("done", data),
+  );
+}
+
+/** A streamed answer the test sends line by line. */
+function openReply() {
+  const encoder = new TextEncoder();
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
+  return {
+    response: new HttpResponse(body),
+    send: (text: string) => controller.enqueue(encoder.encode(text)),
+    close: () => controller.close(),
+  };
+}
+
 async function ask(text: string) {
   await userEvent.type(await screen.findByLabelText("Your question"), text);
   await userEvent.click(screen.getByRole("button", { name: "Ask" }));
@@ -26,8 +48,8 @@ async function ask(text: string) {
 test("shows an answer with citation chips and source cards", async () => {
   mockSpaces();
   server.use(
-    http.post("*/api/ask", () =>
-      HttpResponse.json({ answer: "Enterprise gets 60 days [2].", answer_error: null, sources: SOURCES }),
+    http.post("*/api/ask/stream", () =>
+      reply({ answer: "Enterprise gets 60 days [2].", answer_error: null, sources: SOURCES }),
     ),
   );
   renderWithClient(<AskView initialSpaceId={null} />);
@@ -42,8 +64,8 @@ test("shows an answer with citation chips and source cards", async () => {
 test("clicking a chip highlights its source", async () => {
   mockSpaces();
   server.use(
-    http.post("*/api/ask", () =>
-      HttpResponse.json({ answer: "Answer [1] and [2].", answer_error: null, sources: SOURCES }),
+    http.post("*/api/ask/stream", () =>
+      reply({ answer: "Answer [1] and [2].", answer_error: null, sources: SOURCES }),
     ),
   );
   renderWithClient(<AskView initialSpaceId={null} />);
@@ -56,8 +78,8 @@ test("clicking a chip highlights its source", async () => {
 test("chips only render for real sources", async () => {
   mockSpaces();
   server.use(
-    http.post("*/api/ask", () =>
-      HttpResponse.json({ answer: "See [1] and [9].", answer_error: null, sources: [SOURCES[0]] }),
+    http.post("*/api/ask/stream", () =>
+      reply({ answer: "See [1] and [9].", answer_error: null, sources: [SOURCES[0]] }),
     ),
   );
   renderWithClient(<AskView initialSpaceId={null} />);
@@ -70,8 +92,8 @@ test("chips only render for real sources", async () => {
 test("when the answer service is down the sources still show with a notice", async () => {
   mockSpaces();
   server.use(
-    http.post("*/api/ask", () =>
-      HttpResponse.json({ answer: null, answer_error: "ANTHROPIC_API_KEY is not set", sources: SOURCES }),
+    http.post("*/api/ask/stream", () =>
+      reply({ answer: null, answer_error: "ANTHROPIC_API_KEY is not set", sources: SOURCES }),
     ),
   );
   renderWithClient(<AskView initialSpaceId={null} />);
@@ -84,8 +106,8 @@ test("when the answer service is down the sources still show with a notice", asy
 test("no matches shows a plain message", async () => {
   mockSpaces();
   server.use(
-    http.post("*/api/ask", () =>
-      HttpResponse.json({ answer: null, answer_error: "no matching documents found", sources: [] }),
+    http.post("*/api/ask/stream", () =>
+      reply({ answer: null, answer_error: "no matching documents found", sources: [] }),
     ),
   );
   renderWithClient(<AskView initialSpaceId={null} />);
@@ -97,9 +119,9 @@ test("sends no space filter for All spaces and one id when a space is chosen", a
   mockSpaces();
   const bodies: unknown[] = [];
   server.use(
-    http.post("*/api/ask", async ({ request }) => {
+    http.post("*/api/ask/stream", async ({ request }) => {
       bodies.push(await request.json());
-      return HttpResponse.json({ answer: "ok", answer_error: null, sources: [] });
+      return reply({ answer: "ok", answer_error: null, sources: [] });
     }),
   );
   renderWithClient(<AskView initialSpaceId={null} />);
@@ -122,9 +144,9 @@ test("Enter sends and Shift+Enter adds a line", async () => {
   mockSpaces();
   let count = 0;
   server.use(
-    http.post("*/api/ask", () => {
+    http.post("*/api/ask/stream", () => {
       count += 1;
-      return HttpResponse.json({ answer: "ok", answer_error: null, sources: [] });
+      return reply({ answer: "ok", answer_error: null, sources: [] });
     }),
   );
   renderWithClient(<AskView initialSpaceId={null} />);
@@ -148,7 +170,7 @@ test("an empty question cannot be sent", async () => {
 
 test("an API error is shown on that answer", async () => {
   mockSpaces();
-  server.use(http.post("*/api/ask", () => HttpResponse.json({ detail: "boom" }, { status: 500 })));
+  server.use(http.post("*/api/ask/stream", () => HttpResponse.json({ detail: "boom" }, { status: 500 })));
   renderWithClient(<AskView initialSpaceId={null} />);
   await ask("q");
   expect(await screen.findByRole("alert")).toHaveTextContent("boom");
@@ -171,9 +193,9 @@ test("sends the last two questions, newest first, so follow-ups make sense", asy
   mockSpaces();
   const sent: unknown[] = [];
   server.use(
-    http.post("*/api/ask", async ({ request }) => {
+    http.post("*/api/ask/stream", async ({ request }) => {
       sent.push(((await request.json()) as { previous_questions: unknown }).previous_questions);
-      return HttpResponse.json({ answer: `Reply ${sent.length}`, answer_error: null, sources: [] });
+      return reply({ answer: `Reply ${sent.length}`, answer_error: null, sources: [] });
     }),
   );
   renderWithClient(<AskView initialSpaceId={null} />);
@@ -182,4 +204,50 @@ test("sends the last two questions, newest first, so follow-ups make sense", asy
     await screen.findByText(`Reply ${i + 1}`);
   }
   expect(sent).toEqual([[], ["one"], ["two", "one"], ["three", "two"]]);
+});
+
+test("the answer appears while it is still being written", async () => {
+  mockSpaces();
+  const api = openReply();
+  server.use(http.post("*/api/ask/stream", () => api.response));
+  renderWithClient(<AskView initialSpaceId={null} />);
+  await ask("q");
+  api.send(line("sources", { sources: SOURCES }));
+  expect(await screen.findByRole("link", { name: /Refund Policy/ })).toBeInTheDocument();
+  api.send(line("text", { text: "Within 30 days [1" }));
+  expect(await screen.findByText("Within 30 days")).toBeInTheDocument(); // the unfinished "[1" stays hidden
+  expect(screen.getByRole("region", { name: "Answer" })).toHaveAttribute("aria-busy", "true");
+  expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
+  const rest = line("text", { text: "]." });
+  api.send(rest.slice(0, 9)); // a line can arrive in two parts
+  api.send(rest.slice(9) + line("done", { answer: "Within 30 days [1].", answer_error: null, sources: SOURCES }));
+  api.close();
+  expect(await screen.findByRole("button", { name: "Show source 1" })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("region", { name: "Answer" })).not.toHaveAttribute("aria-busy", "true"));
+});
+
+test("text from an answer that failed part way is removed", async () => {
+  mockSpaces();
+  const api = openReply();
+  server.use(http.post("*/api/ask/stream", () => api.response));
+  renderWithClient(<AskView initialSpaceId={null} />);
+  await ask("q");
+  api.send(line("sources", { sources: SOURCES }) + line("text", { text: "Refunds are" }));
+  expect(await screen.findByText("Refunds are")).toBeInTheDocument();
+  api.send(line("done", { answer: null, answer_error: "no complete answer: max_tokens", sources: SOURCES }));
+  api.close();
+  expect(await screen.findByText(/answer service is unavailable/i)).toBeInTheDocument();
+  expect(screen.queryByText("Refunds are")).not.toBeInTheDocument();
+});
+
+test("a connection lost part way is reported", async () => {
+  mockSpaces();
+  const api = openReply();
+  server.use(http.post("*/api/ask/stream", () => api.response));
+  renderWithClient(<AskView initialSpaceId={null} />);
+  await ask("q");
+  api.send(line("sources", { sources: SOURCES }) + line("text", { text: "Refunds are" }));
+  expect(await screen.findByText("Refunds are")).toBeInTheDocument();
+  api.close();
+  expect(await screen.findByRole("alert")).toHaveTextContent("The answer was interrupted. Try again.");
 });

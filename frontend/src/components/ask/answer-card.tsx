@@ -8,6 +8,7 @@ import { SourceCard } from "./source-card";
 
 export type EntryState =
   | { status: "loading" }
+  | { status: "writing"; data: AskResponse }
   | { status: "error"; message: string }
   | { status: "done"; data: AskResponse };
 
@@ -15,6 +16,12 @@ export interface Entry {
   id: number;
   question: string;
   state: EntryState;
+}
+
+/** While the answer is being written, hide a citation that has only half arrived, such as "[1". */
+function shownText(state: { status: "writing" | "done"; data: AskResponse }): string {
+  const text = state.data.answer ?? "";
+  return state.status === "writing" ? text.replace(/\s*\[\d*$/, "") : text;
 }
 
 export function AnswerCard({ entry }: { entry: Entry }) {
@@ -49,10 +56,14 @@ export function AnswerCard({ entry }: { entry: Entry }) {
           {state.message}
         </p>
       ) : (
-        <section aria-label="Answer" className="space-y-3">
-          {state.data.answer ? (
+        <section aria-label="Answer" aria-busy={state.status === "writing"} className="space-y-3">
+          {state.status === "writing" && !state.data.answer ? (
+            <p role="status" className="rounded-2xl border border-brand-tint bg-brand-soft px-4 py-3.5 text-sm text-mute">
+              Writing the answer…
+            </p>
+          ) : state.data.answer ? (
             <div className="whitespace-pre-wrap rounded-2xl border border-brand-tint bg-brand-soft px-4 py-3.5 text-[15px] leading-relaxed">
-              {splitCitations(state.data.answer, state.data.sources.length).map((part, i) =>
+              {splitCitations(shownText(state), state.data.sources.length).map((part, i) =>
                 part.kind === "text" ? (
                   <span key={i}>{part.text}</span>
                 ) : (

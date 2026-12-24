@@ -1,6 +1,7 @@
 import re
 
 import anthropic
+import httpx
 
 from app import config
 
@@ -41,22 +42,30 @@ def cited_indices(answer: str, n: int) -> list[int]:
     return seen
 
 
-def generate_answer(question: str, chunks: list[dict], client=None) -> str:
+def stream_answer(question: str, chunks: list[dict], client=None):
+    """Yield the answer piece by piece; raises AnswerUnavailable, even after some pieces, if it ends up incomplete."""
     if client is None:
         if not config.ANTHROPIC_API_KEY:
             raise AnswerUnavailable("ANTHROPIC_API_KEY is not set")
         client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY, timeout=30.0)
+    empty = True
     try:
-        resp = client.messages.create(
+        with client.messages.stream(
             model=config.ANSWER_MODEL,
             max_tokens=16000,  # covers the model's thinking as well as the answer
             output_config={"effort": "low"},
             system=SYSTEM,
             messages=[{"role": "user", "content": build_prompt(question, chunks)}],
-        )
-    except anthropic.APIError as e:
+        ) as stream:
+            for text in stream.text_stream:
+                empty = empty and not text.strip()
+                yield text
+            stop_reason = stream.get_final_message().stop_reason
+    except (anthropic.APIError, httpx.HTTPError) as e:  # the SDK does not wrap a connection dropped mid-answer
         raise AnswerUnavailable(f"answer service error: {e.__class__.__name__}")
-    answer = "".join(b.text for b in resp.content if b.type == "text")
-    if resp.stop_reason != "end_turn" or not answer.strip():
-        raise AnswerUnavailable(f"no complete answer: {resp.stop_reason}")
-    return answer
+    if stop_reason != "end_turn" or empty:
+        raise AnswerUnavailable(f"no complete answer: {stop_reason}")
+
+
+def generate_answer(question: str, chunks: list[dict], client=None) -> str:
+    return "".join(stream_answer(question, chunks, client))
